@@ -69,12 +69,34 @@ export function addListenerAllFilter (works) {
 // GESTION TOKEN
 export function modeAdmin (token) {
     if (token !== null) {
-        console.log("Admin !");
+        // Mode admin: masquer filtres, afficher bouton modifier, bandeau édition et lien logout
         document.getElementById('filterSection').className = "hidden";
         document.getElementById('modifyButton').style = "";
+        const edition = document.getElementById('editionMode');
+        if (edition) edition.style = "";
+
+        // Ajouter le lien logout s'il n'existe pas déjà
+        const instagramIcon = document.getElementById('instagramIcon');
+        if (instagramIcon && !document.getElementById('logout')) {
+            instagramIcon.insertAdjacentHTML("beforebegin", '<li><a href="index.html" id="logout">logout</a></li>');
+        }
     } else {
-        console.log("Visiteur");
+        // Mode visiteur: s'assurer qu'un lien login existe
+        const instagramIcon = document.getElementById('instagramIcon');
+        if (instagramIcon && !document.getElementById('login')) {
+            instagramIcon.insertAdjacentHTML("beforebegin", '<li id="login"><a href="login.html">login</a></li>');
+        }
     }
+}
+
+export function addListenerLogout () {
+    const logout = document.getElementById('logout');
+    if (!logout) return;
+    logout.addEventListener('click', (event) => {
+        event.preventDefault();
+        localStorage.removeItem('token');
+        window.location.href = 'index.html';
+    });
 }
 
 //GESTION MODAL MODIFY
@@ -229,4 +251,196 @@ export async function requestDeleteWork (id, token) {
         console.error("Erreur lors de la suppression:", error);
         alert("Erreur lors de la suppression de l'image. Veuillez réessayer.");
     }
+}
+
+// ...existing code...
+
+// ...existing code...
+
+// NOTE: l'ajout d'image est géré par addListenerInput/sendForm/replacePlaceHolder
+
+// (Duplicated definitions removed)
+
+
+export function replacePlaceHolder () {
+    // Remplacer le placeholder par l'image
+    const sectionAddPicture = document.getElementById('sectionAddPicture');
+    const fileInput = document.getElementById('inputAddPictureFile');
+    const placeHolder = document.getElementById('placeholderPictureFile');
+
+    fileInput.addEventListener("change", () => {
+        const file = fileInput.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.addEventListener("load", () => {
+            const newFile = '<img id="newPictureFile" src="' + reader.result + '" alt="Image téléchargée">';
+            sectionAddPicture.innerHTML = '';
+            placeHolder.hidden = true;
+            sectionAddPicture.innerHTML += newFile;
+        });
+        reader.readAsDataURL(file);
+    });
+}
+
+export function addListenerInput (token, works) {
+    //CONSTANTS
+    const inputCategorie = document.getElementById('categorie');
+    const inputTitre = document.getElementById('title');
+    const inputPicture = document.getElementById('inputAddPictureFile');
+    const submitButton = document.getElementById('validAddPicture');
+    const sectionAddPicture = document.querySelector('#sectionAddPicture');
+    const fileMaxSize = 4 * 1024 * 1024;
+
+    submitButton.disabled = true;
+    const formData = new FormData();
+    const validPicture = () => {
+        console.log('Valid Picture')
+
+        const file = inputPicture.files[0];
+
+        const validType = ['image/jpeg', 'image/png'];
+
+        //Vérifier le type de l'image
+        if (!validType.includes(file.type)) {
+            alert("L'image doit être au format JPG ou PNG.");
+            inputPicture.value = '';
+            // sectionAddPicture.innerHTML = '';
+            submitButton.disabled = true;
+            return;
+        }
+
+        //Vérifier la taille de l'image
+        if (fileMaxSize < file.size) {
+            alert("L'image ne doit pas dépasser 4 Mo.");
+            inputPicture.value = '';
+            // sectionAddPicture.innerHTML = '';
+            submitButton.disabled = true;
+            return;
+        }
+
+        // En cas de réussite
+        if ((validType.includes(file.type)) && (fileMaxSize > file.size)) {
+            alert("Image téléchargée.");
+
+            //Clean previous data
+            formData.delete('image');
+            formData.append('image', file);
+
+            replacePlaceHolder();
+        }
+    }
+
+    const validForm = () => {
+
+        const file = inputPicture.files[0];
+        const title = inputTitre.value.trim();
+        const categorie = inputCategorie.value;
+
+        console.log(file);
+        console.log(title);
+        console.log(categorie);
+
+        if (!file || !title || !categorie) {
+            console.log('nop');
+            submitButton.disabled = true;
+            return;
+        }
+
+        if (file && title && categorie) {
+            console.log('gogogo');
+
+            //Clean previous data
+            formData.delete('title');
+            formData.delete('category');
+
+            // Ajout textes au formData
+            formData.append('title', title);
+
+            //Récupérer un ID pour la catégorie
+            if (categorie === 'Appartements') {
+                formData.append('category', 1);
+            } else if (categorie === 'Objets') {
+                formData.append('category', 2);
+            } else if (categorie === 'Hotels & restaurants') {
+                formData.append('category', 3);
+            }
+
+            console.log(formData);
+
+            //Activation bouton valider formulaire
+            submitButton.disabled = false;
+
+            //Possibilité envoie du form
+            sendForm (formData, token);
+
+            return;
+        }
+    }
+
+    // Verification quand input ajoute/modifie
+    inputPicture.addEventListener('change', () => {
+        validPicture();
+        validForm();
+    });
+
+    inputTitre.addEventListener('input', validForm);
+    inputCategorie.addEventListener('change', validForm);
+
+
+}
+
+export async function sendForm (formData, token) {
+    //Quand le bouton 'Valider' est disponible
+    const formValidNewWork = document.getElementById('formAddPictureFile');
+    const submitButton = document.getElementById('validAddPicture');
+
+
+    formValidNewWork.addEventListener("submit", async (event) => {
+        event.preventDefault();
+
+        try {
+            const response = await fetch("http://localhost:5678/api/works/", {
+                method: "POST",
+                headers: {
+                    "Accept": "*/*",
+                    "Authorization": `Bearer ${token}`
+                },
+                body: formData,
+            });
+
+            if (!response.ok) {
+                throw new Error(`Erreur HTTP ${response.status}`);
+            }
+
+            // CLEAN INPUT
+            const inputCategorie = document.getElementById('categorie');
+            const inputTitre = document.getElementById('title');
+            const inputPicture = document.getElementById('inputAddPictureFile');
+            
+            inputCategorie.value = '';
+            inputTitre.value = '';
+            inputPicture.value = '';
+
+            //CLEAN FORMDATA
+            formData.delete('title');
+            formData.delete('category');
+            formData.delete('image');
+
+            //PUT BACK PLACEHOLDER + REMOVE PICTURE
+            const image = document.getElementById('newPictureFile');
+            if (image) image.remove();
+            const placeHolder = document.getElementById('placeholderPictureFile');
+            if (placeHolder) placeHolder.hidden = false;
+
+            // Refresh works after add
+            const updatedWorks = await fetchWorks();
+            generateWorks(updatedWorks);
+            generateGalleryModal(updatedWorks);
+            addListenerDeleteWork();
+
+        } catch (error) {
+            console.error(error);
+            alert("Erreur lors de l'ajout de l'image. Veuillez réessayer.");
+        }
+    });
 }
